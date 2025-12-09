@@ -5,15 +5,26 @@ use std::path::{Path, PathBuf};
 
 /// Resolve the Stygian home directory.
 /// Preference:
-/// 1) STYGIAN_HOME env var if set.
+/// 1) STYGIAN_HOME env var if set. export $STYGIAN_HOME=$(pwd) to force 
 /// 2) Parent of the current executable (works when run from anywhere).
 pub fn stygian_home() -> Result<PathBuf> {
-    if let Ok(root) = env::var("STYGIAN_HOME") {
-        return Ok(PathBuf::from(root));
-    }
+    // 1. Check for STYGIAN_HOME environment variable first.
+    let root = if let Ok(root) = env::var("STYGIAN_HOME") {
+        PathBuf::from(root)
+    } else {
+        // 2. Fall back to the parent directory of the current executable.
+        let exe_path = env::current_exe()?; 
+        exe_path.parent()
+            .map(|p| p.to_path_buf())
+            // Fallback to the current directory if the parent can't be found.
+            .unwrap_or_else(|| PathBuf::from("."))
+    };
 
-    // Fall back to the crate root (where this code is built from).
-    Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+    // 3. Ensure the resolved directory exists (recursively).
+    ensure_dir(&root)?;
+
+    // 4. Return the path wrapped in Ok.
+    Ok(root)
 }
 
 /// Ensure a directory exists (recursively).
